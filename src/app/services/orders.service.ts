@@ -1,7 +1,18 @@
 import { requireSupabase } from '@/lib/supabase';
-import type { Order, OrderItem, OrderStatus } from '../types';
-import type { OrderItemRow, OrderRow } from '../types/db';
+import type { Order, OrderItem, OrderStatus, OrderStatusEvent } from '../types';
+import type { OrderItemRow, OrderRow, OrderStatusEventRow } from '../types/db';
 import { orderStatusSchema } from '../schemas';
+
+function mapOrderStatusEvent(row: OrderStatusEventRow): OrderStatusEvent {
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    fromStatus: row.from_status ?? undefined,
+    toStatus: row.to_status,
+    changedBy: row.changed_by ?? undefined,
+    changedAt: new Date(row.created_at),
+  };
+}
 
 export function mapOrderItem(row: OrderItemRow): OrderItem {
   return {
@@ -35,13 +46,16 @@ export function mapOrder(row: OrderRow): Order {
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
     items: (row.order_items ?? []).map(mapOrderItem),
+    events: (row.order_status_events ?? [])
+      .map(mapOrderStatusEvent)
+      .sort((a, b) => a.changedAt.getTime() - b.changedAt.getTime()),
   };
 }
 
 export async function listOrders(): Promise<Order[]> {
   const { data, error } = await requireSupabase()
     .from('orders')
-    .select('*, order_items(*)')
+    .select('*, order_items(*), order_status_events(*)')
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data as OrderRow[]).map(mapOrder);

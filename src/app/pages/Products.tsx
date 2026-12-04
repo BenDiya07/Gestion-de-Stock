@@ -26,10 +26,28 @@ import { toast } from 'sonner';
 import type { Product } from '../types';
 import { uploadProductImage } from '../services/products.service';
 
+const PRODUCT_CATEGORIES = [
+  'Anti-lumière bleue',
+  'Photogray',
+  'Lunettes de soleil',
+  'Accessoires',
+] as const;
+
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+
+function validateImage(file: File): void {
+  if (!file.type.startsWith('image/')) {
+    throw new Error(`${file.name} n’est pas une image.`);
+  }
+  if (file.size > MAX_IMAGE_SIZE) {
+    throw new Error(`${file.name} dépasse 5 Mo.`);
+  }
+}
+
 const emptyProductForm: Partial<Product> = {
   name: '',
   sku: '',
-  category: '',
+  category: PRODUCT_CATEGORIES[0],
   price: 0,
   cost: 0,
   stock: 0,
@@ -59,9 +77,10 @@ export function Products() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
   const [formData, setFormData] = useState<Partial<Product>>({ ...emptyProductForm });
   const [featuresText, setFeaturesText] = useState('');
-  const [galleryText, setGalleryText] = useState('');
+  const [galleryInput, setGalleryInput] = useState('');
 
   const isAdmin = currentUser.role === 'admin' || currentUser.role === 'manager';
 
@@ -72,17 +91,21 @@ export function Products() {
       p.category.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const categoryOptions = Array.from(
+    new Set<string>([...PRODUCT_CATEGORIES, ...(formData.category ? [formData.category] : [])])
+  );
+
   const handleOpenDialog = (product?: Product) => {
     if (product) {
       setEditingProduct(product);
-      setFormData(product);
+      setFormData({ ...product, gallery: product.gallery ?? [] });
       setFeaturesText((product.features ?? []).join('\n'));
-      setGalleryText((product.gallery ?? []).join('\n'));
+      setGalleryInput('');
     } else {
       setEditingProduct(null);
       setFormData({ ...emptyProductForm, supplierId: suppliers[0]?.id || '' });
       setFeaturesText('');
-      setGalleryText('');
+      setGalleryInput('');
     }
     setIsDialogOpen(true);
   };
@@ -97,6 +120,7 @@ export function Products() {
     }
     setUploading(true);
     try {
+      validateImage(file);
       const url = await uploadProductImage(file);
       setFormData((prev) => ({ ...prev, imageUrl: url }));
       toast.success('Image téléversée');
@@ -105,6 +129,66 @@ export function Products() {
     } finally {
       setUploading(false);
     }
+  };
+
+  const handleGalleryUpload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    if (isDemoMode) {
+      toast.error('Mode démo', {
+        description: 'Connectez Supabase pour téléverser des images.',
+      });
+      return;
+    }
+    setUploadingGallery(true);
+    try {
+      const selected = Array.from(files);
+      selected.forEach(validateImage);
+      const urls: string[] = [];
+      for (const file of selected) {
+        urls.push(await uploadProductImage(file));
+      }
+      setFormData((prev) => ({
+        ...prev,
+        gallery: [...(prev.gallery ?? []), ...urls.filter((url) => !(prev.gallery ?? []).includes(url))],
+      }));
+      toast.success(`${urls.length} image${urls.length > 1 ? 's' : ''} ajoutée${urls.length > 1 ? 's' : ''} à la galerie`);
+    } catch (error) {
+      toast.error('Échec du téléversement', { description: (error as Error).message });
+    } finally {
+      setUploadingGallery(false);
+    }
+  };
+
+  const addGalleryUrl = () => {
+    const url = galleryInput.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url) && !url.startsWith('/')) {
+      toast.error('URL invalide', { description: 'Utilisez une URL http(s) ou un chemin /assets.' });
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      gallery: [...(prev.gallery ?? []), url],
+    }));
+    setGalleryInput('');
+  };
+
+  const removeGalleryImage = (url: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      gallery: (prev.gallery ?? []).filter((image) => image !== url),
+    }));
+  };
+
+  const setCoverImage = (url: string) => {
+    setFormData((prev) => {
+      const previousCover = prev.imageUrl;
+      const gallery = (prev.gallery ?? []).filter((image) => image !== url);
+      if (previousCover && previousCover !== url && !gallery.includes(previousCover)) {
+        gallery.unshift(previousCover);
+      }
+      return { ...prev, imageUrl: url, gallery };
+    });
   };
 
   const textToList = (value: string) =>
@@ -126,7 +210,7 @@ export function Products() {
     const payload: Partial<Product> = {
       ...formData,
       features: textToList(featuresText),
-      gallery: textToList(galleryText),
+      gallery: formData.gallery ?? [],
     };
 
     if (editingProduct) {
@@ -328,13 +412,23 @@ export function Products() {
               </div>
 
               <div>
-                <Label htmlFor="category">Catégorie *</Label>
-                <Input
+                <Label htmlFor="category">Catégorie vitrine *</Label>
+                <select
                   id="category"
                   value={formData.category}
                   onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   required
-                />
+                >
+                  {categoryOptions.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-gray-500">
+                  Le slug Merkey est déduit automatiquement de la catégorie.
+                </p>
               </div>
 
               <div>
@@ -501,15 +595,74 @@ export function Products() {
                 />
               </div>
 
-              <div className="col-span-full">
-                <Label htmlFor="gallery">Galerie (une URL par ligne)</Label>
-                <textarea
-                  id="gallery"
-                  value={galleryText}
-                  onChange={(e) => setGalleryText(e.target.value)}
-                  className="flex min-h-[60px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  rows={2}
-                />
+              <div className="col-span-full rounded-lg border border-dashed p-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <Label>Galerie vitrine</Label>
+                    <p className="text-xs text-gray-500">
+                      La première image sert de couverture si aucune image principale n’est définie.
+                    </p>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-brand">
+                    {uploadingGallery ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4" />
+                    )}
+                    <span>{uploadingGallery ? 'Téléversement...' : 'Ajouter des images'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      disabled={uploadingGallery || isDemoMode}
+                      onChange={(e) => void handleGalleryUpload(e.target.files)}
+                    />
+                  </label>
+                </div>
+
+                {(formData.gallery ?? []).length > 0 && (
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {(formData.gallery ?? []).map((url) => (
+                      <div key={url} className="group relative overflow-hidden rounded-md border">
+                        <img src={url} alt="Galerie" className="h-24 w-full object-cover" />
+                        <div className="absolute inset-x-0 bottom-0 flex justify-between gap-1 bg-black/60 p-1 opacity-0 transition-opacity group-hover:opacity-100">
+                          <button
+                            type="button"
+                            className="rounded bg-white/90 px-1.5 py-0.5 text-[10px] font-medium text-gray-800"
+                            onClick={() => setCoverImage(url)}
+                          >
+                            Couverture
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-medium text-white"
+                            onClick={() => removeGalleryImage(url)}
+                          >
+                            Retirer
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    placeholder="https://... (ajouter une URL à la galerie)"
+                    value={galleryInput}
+                    onChange={(e) => setGalleryInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addGalleryUrl();
+                      }
+                    }}
+                  />
+                  <Button type="button" variant="outline" onClick={addGalleryUrl}>
+                    Ajouter l’URL
+                  </Button>
+                </div>
               </div>
 
               <div className="col-span-full flex flex-wrap gap-6">

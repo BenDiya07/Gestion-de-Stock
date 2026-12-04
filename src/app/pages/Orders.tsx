@@ -26,9 +26,10 @@ import {
   Clock,
   CheckCircle2,
   Eye,
+  MessageCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { Order, OrderStatus } from '../types';
+import type { Order, OrderStatus, OrderStatusEvent } from '../types';
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
   pending: 'En attente',
@@ -57,9 +58,30 @@ const STATUS_OPTIONS: OrderStatus[] = [
   'cancelled',
 ];
 
+const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  pending: ['confirmed', 'cancelled'],
+  confirmed: ['preparing', 'shipped', 'cancelled'],
+  preparing: ['shipped', 'cancelled'],
+  shipped: ['delivered'],
+  delivered: [],
+  cancelled: [],
+};
+
+const MERKEY_WHATSAPP = '243828498126';
+
+function whatsappOrderLink(order: Order): string {
+  const message =
+    `Bonjour ${order.customerName}, votre commande Merkey ${order.reference} ` +
+    `est au statut « ${STATUS_LABELS[order.status]} ». ` +
+    `Total : ${order.total.toFixed(2)} $. ` +
+    `Suivi possible sur le site Merkey avec votre référence et votre téléphone.`;
+  return `https://wa.me/${MERKEY_WHATSAPP}?text=${encodeURIComponent(message)}`;
+}
+
 export function Orders() {
   const { orders, updateOrderStatus, stores } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
   const storeName = (storeId?: string) =>
@@ -67,15 +89,17 @@ export function Orders() {
 
   const filteredOrders = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
-    if (!term) return orders;
-    return orders.filter(
-      (order) =>
+    return orders.filter((order) => {
+      if (statusFilter !== 'all' && order.status !== statusFilter) return false;
+      if (!term) return true;
+      return (
         order.reference.toLowerCase().includes(term) ||
         order.customerName.toLowerCase().includes(term) ||
         order.customerPhone.toLowerCase().includes(term) ||
         (order.customerCity ?? '').toLowerCase().includes(term)
-    );
-  }, [orders, searchTerm]);
+      );
+    });
+  }, [orders, searchTerm, statusFilter]);
 
   const pendingCount = orders.filter((o) => o.status === 'pending').length;
   const deliveredCount = orders.filter((o) => o.status === 'delivered').length;
@@ -84,12 +108,31 @@ export function Orders() {
     .reduce((sum, o) => sum + o.total, 0);
 
   const handleStatusChange = (order: Order, status: OrderStatus) => {
+    if (status !== order.status && !ALLOWED_TRANSITIONS[order.status].includes(status)) {
+      toast.error('Transition refusée', {
+        description: `${STATUS_LABELS[order.status]} → ${STATUS_LABELS[status]} n’est pas autorisé.`,
+      });
+      return;
+    }
+    if (status === order.status) return;
+
     updateOrderStatus(order.id, status);
     toast.success('Statut mis à jour', {
       description: `${order.reference} → ${STATUS_LABELS[status]}`,
     });
     if (selectedOrder?.id === order.id) {
-      setSelectedOrder({ ...selectedOrder, status });
+      const event: OrderStatusEvent = {
+        id: `local-${Date.now()}`,
+        orderId: order.id,
+        fromStatus: selectedOrder.status,
+        toStatus: status,
+        changedAt: new Date(),
+      };
+      setSelectedOrder({
+        ...selectedOrder,
+        status,
+        events: [...(selectedOrder.events ?? []), event],
+      });
     }
   };
 
@@ -145,14 +188,29 @@ export function Orders() {
               {orders.length} commande{orders.length > 1 ? 's' : ''}
             </Badge>
           </div>
-          <div className="relative mt-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Rechercher par référence, client ou téléphone..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input
+                placeholder="Rechercher par référence, client ou téléphone..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'all' | OrderStatus)}
+              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+              aria-label="Filtrer par statut"
+            >
+              <option value="all">Tous les statuts</option>
+              {STATUS_OPTIONS.map((status) => (
+                <option key={status} value={status}>
+                  {STATUS_LABELS[status]}
+                </option>
+              ))}
+            </select>
           </div>
         </CardHeader>
         <CardContent>
@@ -203,7 +261,7 @@ export function Orders() {
                             }
                             className={`h-8 rounded-md border px-2 text-xs font-medium ${STATUS_CLASSES[order.status]}`}
                           >
-                            {STATUS_OPTIONS.map((status) => (
+                            {[order.status, ...ALLOWED_TRANSITIONS[order.status]].map((status) => (
                               <option key={status} value={status}>
                                 {STATUS_LABELS[status]}
                               </option>
@@ -269,6 +327,31 @@ export function Orders() {
                 </div>
               )}
 
+              <div>
+                <p className="mb-2 text-xs uppercase tracking-wide text-gray-500">Historique</p>
+                <div className="space-y-2 border-l pl-3">
+                  {selectedOrder.events?.length ? (
+                    selectedOrder.events.map((event) => (
+                      <div key={event.id} className="text-sm">
+                        <p className="font-medium">
+                          {event.fromStatus ? STATUS_LABELS[event.toStatus] : 'Commande créée'}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          {event.changedAt.toLocaleString('fr-FR')}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-sm">
+                      <p className="font-medium">Commande créée</p>
+                      <p className="text-xs text-gray-500">
+                        {selectedOrder.createdAt.toLocaleString('fr-FR')}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
@@ -318,6 +401,16 @@ export function Orders() {
                   <span>{selectedOrder.total.toFixed(2)} $</span>
                 </div>
               </div>
+
+              <a
+                href={whatsappOrderLink(selectedOrder)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-green-600 px-3 text-sm font-medium text-white hover:bg-green-700"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Notifier le client via WhatsApp
+              </a>
             </div>
           )}
         </DialogContent>
