@@ -119,6 +119,15 @@ export interface OrderItem {
   lineTotal: number;
 }
 
+export interface OrderStatusEvent {
+  id: string;
+  orderId: string;
+  fromStatus?: OrderStatus;
+  toStatus: OrderStatus;
+  changedBy?: string;
+  changedAt: Date;
+}
+
 export interface Order {
   id: string;
   reference: string;
@@ -138,6 +147,7 @@ export interface Order {
   createdAt: Date;
   updatedAt: Date;
   items: OrderItem[];
+  events?: OrderStatusEvent[];
 }
 
 export interface HistoryEntry {

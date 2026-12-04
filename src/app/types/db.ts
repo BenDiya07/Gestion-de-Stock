@@ -81,6 +81,23 @@ export interface OrderItemRow {
   line_total: number;
 }
 
+export type OrderStatusRow =
+  | 'pending'
+  | 'confirmed'
+  | 'preparing'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled';
+
+export interface OrderStatusEventRow {
+  id: string;
+  order_id: string;
+  from_status: OrderStatusRow | null;
+  to_status: OrderStatusRow;
+  changed_by: string | null;
+  created_at: string;
+}
+
 export interface OrderRow {
   id: string;
   reference: string;
@@ -94,12 +111,13 @@ export interface OrderRow {
   total: number;
   promo_code: string | null;
   payment_method: string;
-  status: 'pending' | 'confirmed' | 'preparing' | 'shipped' | 'delivered' | 'cancelled';
+  status: OrderStatusRow;
   stock_applied: boolean;
   store_id: string | null;
   created_at: string;
   updated_at: string;
   order_items?: OrderItemRow[] | null;
+  order_status_events?: OrderStatusEventRow[] | null;
 }
 
 export interface SupplyRow {

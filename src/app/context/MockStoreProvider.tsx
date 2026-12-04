@@ -12,6 +12,7 @@ import type {
   HistoryEntry,
   Order,
   OrderStatus,
+  OrderStatusEvent,
 } from '../types';
 import {
   mockClients,
@@ -250,7 +251,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     status: OrderStatus
   ) => {
     const order = orders.find((o) => o.id === id);
-    if (!order) return;
+    if (!order || order.status === status) return;
 
     const depot = stores.find((s) => s.isDispatchCenter) ?? stores[0];
     const applyMovement = (sign: number) =>
@@ -272,10 +273,24 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       stockApplied = true;
     }
 
+    const event: OrderStatusEvent = {
+      id: `evt-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      orderId: id,
+      fromStatus: order.status,
+      toStatus: status,
+      changedAt: new Date(),
+    };
+
     setOrders((prev) =>
       prev.map((o) =>
         o.id === id
-          ? { ...o, status, stockApplied, storeId: stockApplied ? depot?.id ?? o.storeId : o.storeId }
+          ? {
+              ...o,
+              status,
+              stockApplied,
+              storeId: stockApplied ? depot?.id ?? o.storeId : o.storeId,
+              events: [...(o.events ?? []), event],
+            }
           : o
       )
     );
