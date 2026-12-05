@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { KpiCard } from '../components/KpiCard';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { StatusBadge } from '../components/StatusBadge';
 import { useStore } from '../context/StoreContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -52,6 +55,7 @@ export function Boutiques() {
   const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? depot;
 
   const [isStoreDialogOpen, setIsStoreDialogOpen] = useState(false);
+  const [storeToDelete, setStoreToDelete] = useState<StoreType | null>(null);
   const [editingStore, setEditingStore] = useState<StoreType | null>(null);
   const [storeForm, setStoreForm] = useState({
     name: '',
@@ -117,10 +121,14 @@ export function Boutiques() {
       toast.error('Accès refusé');
       return;
     }
-    if (confirm(`Supprimer la boutique ${store.name} ?`)) {
-      deleteStore(store.id);
-      toast.success('Boutique supprimée');
-    }
+    setStoreToDelete(store);
+  };
+
+  const confirmDelete = () => {
+    if (!storeToDelete) return;
+    deleteStore(storeToDelete.id);
+    toast.success('Boutique supprimée');
+    setStoreToDelete(null);
   };
 
   const handleTransferSubmit = (e: React.FormEvent) => {
@@ -166,147 +174,120 @@ export function Boutiques() {
     products.find((p) => p.id === productId)?.name ?? '—';
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-6 lg:p-8">
       <PageHeader
         eyebrow="Réseau"
-        title="Boutiques Merkey"
-        subtitle="Dépôt central, magasins et répartition des lunettes"
+        title="Boutiques"
+        subtitle="Dépôt central, magasins et répartition des lunettes."
+        actions={
+          isAdmin ? (
+            <Button variant="brand" onClick={() => handleStoreDialogOpen()}>
+              <Plus className="size-4" />
+              Nouvelle boutique
+            </Button>
+          ) : undefined
+        }
       />
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
-                <Store className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Boutiques</p>
-                <p className="text-2xl font-bold text-gray-900">{stores.length}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-lg bg-green-100 text-green-600 flex items-center justify-center">
-                <Warehouse className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Stock au dépôt</p>
-                <p className="text-2xl font-bold text-gray-900">
-                  {depot ? storeQuantity(depot.id) : 0}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center">
-                <MapPin className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Stock en magasins</p>
-                <p className="text-2xl font-bold text-gray-900">
-                  {stores
-                    .filter((s) => !s.isDispatchCenter)
-                    .reduce((sum, s) => sum + storeQuantity(s.id), 0)}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <KpiCard label="Boutiques" value={stores.length} icon={Store} />
+        <KpiCard
+          label="Stock au dépôt"
+          value={depot ? storeQuantity(depot.id) : 0}
+          icon={Warehouse}
+        />
+        <KpiCard
+          label="Stock en magasins"
+          value={stores
+            .filter((s) => !s.isDispatchCenter)
+            .reduce((sum, s) => sum + storeQuantity(s.id), 0)}
+          icon={MapPin}
+        />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Liste des boutiques */}
         <Card>
           <CardHeader>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle>Points de vente</CardTitle>
-              {isAdmin && (
-                <Button size="sm" variant="brand" onClick={() => handleStoreDialogOpen()}>
-                  <Plus className="w-4 h-4 mr-1" />
-                  Ajouter
-                </Button>
-              )}
-            </div>
+            <CardTitle className="text-base font-semibold">Points de vente</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Boutique</TableHead>
-                    <TableHead>Ville</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Articles</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {stores.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center text-gray-500">
-                        Aucune boutique
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    stores.map((store) => (
-                      <TableRow
-                        key={store.id}
-                        className={store.id === selectedStore?.id ? 'bg-blue-50' : ''}
-                      >
-                        <TableCell>
-                          <button
-                            className="font-medium text-left hover:underline"
+            {stores.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+                Aucune boutique.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {stores.map((store) => {
+                  const isSelected = store.id === selectedStore?.id;
+                  return (
+                    <div
+                      key={store.id}
+                      className={`rounded-xl border p-4 transition-colors ${
+                        isSelected ? 'border-primary/40 bg-primary/5' : 'border-border bg-card'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
+                          {store.isDispatchCenter ? (
+                            <Warehouse className="size-5" />
+                          ) : (
+                            <Store className="size-5" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-foreground">{store.name}</p>
+                          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <MapPin className="size-3" />
+                            {store.city}
+                          </p>
+                        </div>
+                        <StatusBadge tone={store.isDispatchCenter ? 'info' : 'neutral'}>
+                          {store.isDispatchCenter ? 'Dépôt' : 'Agence'}
+                        </StatusBadge>
+                      </div>
+                      <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground">
+                            {storeQuantity(store.id)}
+                          </span>{' '}
+                          article(s)
+                        </p>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant={isSelected ? 'secondary' : 'outline'}
+                            size="sm"
                             onClick={() => setSelectedStoreId(store.id)}
                           >
-                            {store.name}
-                          </button>
-                        </TableCell>
-                        <TableCell>{store.city}</TableCell>
-                        <TableCell>
-                          {store.isDispatchCenter ? (
-                            <Badge className="bg-blue-100 text-blue-700">Dépôt</Badge>
-                          ) : (
-                            <Badge className="bg-gray-100 text-gray-600">Agence</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>{storeQuantity(store.id)}</TableCell>
-                        <TableCell className="text-right">
+                            Voir le stock
+                          </Button>
                           {isAdmin && (
-                            <div className="flex justify-end gap-2">
+                            <>
                               <Button
-                                size="sm"
-                                variant="outline"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Modifier ${store.name}`}
                                 onClick={() => handleStoreDialogOpen(store)}
                               >
-                                <Pencil className="w-3.5 h-3.5" />
+                                <Pencil className="size-4" />
                               </Button>
                               <Button
-                                size="sm"
-                                variant="outline"
-                                className="text-red-500"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Supprimer ${store.name}`}
                                 onClick={() => handleDeleteStore(store)}
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="size-4 text-danger" />
                               </Button>
-                            </div>
+                            </>
                           )}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -314,7 +295,9 @@ export function Boutiques() {
         <Card>
           <CardHeader>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle>Stock — {selectedStore?.name ?? '—'}</CardTitle>
+              <CardTitle className="text-base font-semibold">
+                Stock — {selectedStore?.name ?? '—'}
+              </CardTitle>
               {selectedStore && depot && selectedStore.id !== depot.id && (
                 <Button size="sm" variant="brand" onClick={handleOpenTransfer}>
                   <ArrowRightLeft className="w-4 h-4 mr-1" />
@@ -322,7 +305,7 @@ export function Boutiques() {
                 </Button>
               )}
             </div>
-            <p className="text-sm text-gray-500 mt-1">
+            <p className="mt-1 text-sm text-muted-foreground">
               {selectedStore?.city} · {stockByStore.filter((s) => s.storeId === selectedStore?.id).length}{' '}
               référence(s)
             </p>
@@ -375,6 +358,15 @@ export function Boutiques() {
           </CardContent>
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={!!storeToDelete}
+        onOpenChange={(open) => !open && setStoreToDelete(null)}
+        title="Supprimer cette boutique ?"
+        description={`La boutique « ${storeToDelete?.name ?? ''} » sera définitivement supprimée.`}
+        confirmLabel="Supprimer"
+        onConfirm={confirmDelete}
+      />
 
       {/* Dialog boutique */}
       <Dialog open={isStoreDialogOpen} onOpenChange={setIsStoreDialogOpen}>

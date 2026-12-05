@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { KpiCard } from '../components/KpiCard';
+import { DataTableToolbar } from '../components/DataTableToolbar';
+import { StatusBadge } from '../components/StatusBadge';
 import { useStore } from '../context/StoreContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
-import { Input } from '../components/ui/input';
 import {
   Table,
   TableBody,
@@ -11,8 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table';
-import { Badge } from '../components/ui/badge';
-import { Search, History as HistoryIcon, Plus, Edit, Trash } from 'lucide-react';
+import { History as HistoryIcon, Plus, Edit, Trash } from 'lucide-react';
 
 export function History() {
   const { history, products, suppliers, users: allUsers } = useStore();
@@ -33,27 +34,27 @@ export function History() {
     switch (action) {
       case 'create':
         return (
-          <Badge className="bg-green-100 text-green-700 flex items-center gap-1 w-fit">
-            <Plus className="w-3 h-3" />
+          <StatusBadge tone="success" className="w-fit gap-1">
+            <Plus className="size-3" />
             Créé
-          </Badge>
+          </StatusBadge>
         );
       case 'update':
         return (
-          <Badge className="bg-blue-100 text-blue-700 flex items-center gap-1 w-fit">
-            <Edit className="w-3 h-3" />
+          <StatusBadge tone="info" className="w-fit gap-1">
+            <Edit className="size-3" />
             Modifié
-          </Badge>
+          </StatusBadge>
         );
       case 'delete':
         return (
-          <Badge className="bg-red-100 text-red-700 flex items-center gap-1 w-fit">
-            <Trash className="w-3 h-3" />
+          <StatusBadge tone="danger" className="w-fit gap-1">
+            <Trash className="size-3" />
             Supprimé
-          </Badge>
+          </StatusBadge>
         );
       default:
-        return <Badge variant="outline">{action}</Badge>;
+        return <StatusBadge tone="neutral">{action}</StatusBadge>;
     }
   };
 
@@ -67,144 +68,159 @@ export function History() {
       client: 'Client',
     };
 
-    return <Badge variant="outline">{labels[type as keyof typeof labels] || type}</Badge>;
+    return <StatusBadge tone="neutral">{labels[type as keyof typeof labels] || type}</StatusBadge>;
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-6 lg:p-8">
       <PageHeader
-        eyebrow="Audit"
-        title="Historique des Actions"
-        subtitle="Suivez toutes les modifications du système"
+        eyebrow="Administration"
+        title="Historique"
+        subtitle="Suivez les actions et modifications effectuées dans le système."
       />
 
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Entrées" value={history.length} icon={HistoryIcon} />
+        <KpiCard
+          label="Créations"
+          value={history.filter((h) => h.action === 'create').length}
+          icon={Plus}
+        />
+        <KpiCard
+          label="Modifications"
+          value={history.filter((h) => h.action === 'update').length}
+          icon={Edit}
+        />
+        <KpiCard
+          label="Suppressions"
+          value={history.filter((h) => h.action === 'delete').length}
+          icon={Trash}
+        />
+      </div>
+
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <HistoryIcon className="w-5 h-5" />
-            Journal d'Activité
+        <CardHeader className="gap-4">
+          <CardTitle className="flex items-center gap-2 text-base font-semibold">
+            <HistoryIcon className="size-4 text-muted-foreground" />
+            Journal d'activité
           </CardTitle>
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <Input
-                placeholder="Rechercher par nom d'entité ou utilisateur..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            <select
-              value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto"
-            >
-              <option value="all">Tous les types</option>
-              <option value="product">Produits</option>
-              <option value="supplier">Fournisseurs</option>
-              <option value="supply">Approvisionnements</option>
-              <option value="sale">Ventes</option>
-              <option value="user">Utilisateurs</option>
-            </select>
-          </div>
+          <DataTableToolbar
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            searchPlaceholder="Rechercher une entité ou un utilisateur…"
+            count={filteredHistory.length}
+            countLabel="entrée"
+            filters={
+              <select
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value)}
+                className="flex h-10 w-full rounded-lg border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto"
+              >
+                <option value="all">Tous les types</option>
+                <option value="product">Produits</option>
+                <option value="supplier">Fournisseurs</option>
+                <option value="supply">Approvisionnements</option>
+                <option value="sale">Ventes</option>
+                <option value="user">Utilisateurs</option>
+              </select>
+            }
+          />
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date & Heure</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Élément</TableHead>
-                  <TableHead>Utilisateur</TableHead>
-                  <TableHead>Détails</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredHistory.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center text-gray-500">
-                      Aucune entrée d'historique trouvée
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredHistory.map((entry) => (
-                    <TableRow key={entry.id}>
-                      <TableCell className="whitespace-nowrap">
-                        {new Date(entry.timestamp).toLocaleDateString('fr-FR', {
-                          day: '2-digit',
-                          month: '2-digit',
-                          year: 'numeric',
-                        })}{' '}
-                        <span className="text-gray-500">
+          {filteredHistory.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+              Aucune entrée d'historique trouvée.
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3 lg:hidden">
+                {filteredHistory.map((entry) => (
+                  <div key={entry.id} className="rounded-lg border border-border p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-foreground">{entry.entityName}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {new Date(entry.timestamp).toLocaleDateString('fr-FR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                          })}{' '}
+                          à{' '}
                           {new Date(entry.timestamp).toLocaleTimeString('fr-FR', {
                             hour: '2-digit',
                             minute: '2-digit',
                           })}
-                        </span>
-                      </TableCell>
-                      <TableCell>{getTypeBadge(entry.type)}</TableCell>
-                      <TableCell>{getActionBadge(entry.action)}</TableCell>
-                      <TableCell>
-                        <span className="font-medium">{entry.entityName}</span>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xs">
-                            {entry.userName.charAt(0)}
-                          </div>
-                          <span className="text-sm">{entry.userName}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {entry.details ? (
-                          <span className="text-sm text-gray-600">{entry.details}</span>
-                        ) : (
-                          <span className="text-sm text-gray-400">-</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Summary */}
-          {history.length > 0 && (
-            <div className="mt-6 p-4 bg-gray-50 rounded-lg">
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
-                <div>
-                  <p className="text-2xl font-bold text-gray-900">{history.length}</p>
-                  <p className="text-sm text-gray-500">Total</p>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-green-600">
-                    {history.filter((h) => h.action === 'create').length}
-                  </p>
-                  <p className="text-sm text-gray-500">Créations</p>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-blue-600">
-                    {history.filter((h) => h.action === 'update').length}
-                  </p>
-                  <p className="text-sm text-gray-500">Modifications</p>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-red-600">
-                    {history.filter((h) => h.action === 'delete').length}
-                  </p>
-                  <p className="text-sm text-gray-500">Suppressions</p>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-purple-600">
-                    {new Set(history.map((h) => h.userId)).size}
-                  </p>
-                  <p className="text-sm text-gray-500">Utilisateurs actifs</p>
-                </div>
+                        </p>
+                      </div>
+                      {getActionBadge(entry.action)}
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      {getTypeBadge(entry.type)}
+                      <span className="text-xs text-muted-foreground">par {entry.userName}</span>
+                    </div>
+                    {entry.details && (
+                      <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">
+                        {entry.details}
+                      </p>
+                    )}
+                  </div>
+                ))}
               </div>
-            </div>
+
+              <div className="hidden lg:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date & heure</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Action</TableHead>
+                      <TableHead>Élément</TableHead>
+                      <TableHead>Utilisateur</TableHead>
+                      <TableHead>Détails</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredHistory.map((entry) => (
+                      <TableRow key={entry.id}>
+                        <TableCell className="whitespace-nowrap">
+                          {new Date(entry.timestamp).toLocaleDateString('fr-FR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                          })}{' '}
+                          <span className="text-muted-foreground">
+                            {new Date(entry.timestamp).toLocaleTimeString('fr-FR', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </TableCell>
+                        <TableCell>{getTypeBadge(entry.type)}</TableCell>
+                        <TableCell>{getActionBadge(entry.action)}</TableCell>
+                        <TableCell>
+                          <span className="font-medium text-foreground">{entry.entityName}</span>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <span className="flex size-7 items-center justify-center rounded-full bg-muted text-xs font-medium text-primary">
+                              {entry.userName.charAt(0)}
+                            </span>
+                            <span className="text-sm">{entry.userName}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {entry.details ? (
+                            <span className="text-sm text-muted-foreground">{entry.details}</span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

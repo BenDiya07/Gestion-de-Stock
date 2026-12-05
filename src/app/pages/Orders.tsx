@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { KpiCard } from '../components/KpiCard';
+import { DataTableToolbar } from '../components/DataTableToolbar';
+import { StatusBadge } from '../components/StatusBadge';
 import { useStore } from '../context/StoreContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
 import {
   Dialog,
   DialogContent,
@@ -40,13 +42,13 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   cancelled: 'Annulée',
 };
 
-const STATUS_CLASSES: Record<OrderStatus, string> = {
-  pending: 'bg-amber-50 text-amber-700 border-amber-200',
-  confirmed: 'bg-blue-50 text-blue-700 border-blue-200',
-  preparing: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  shipped: 'bg-purple-50 text-purple-700 border-purple-200',
-  delivered: 'bg-green-50 text-green-700 border-green-200',
-  cancelled: 'bg-red-50 text-red-700 border-red-200',
+const STATUS_TONES: Record<OrderStatus, 'warning' | 'info' | 'success' | 'danger' | 'neutral'> = {
+  pending: 'warning',
+  confirmed: 'info',
+  preparing: 'info',
+  shipped: 'info',
+  delivered: 'success',
+  cancelled: 'danger',
 };
 
 const STATUS_OPTIONS: OrderStatus[] = [
@@ -137,157 +139,158 @@ export function Orders() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-6 lg:p-8">
       <PageHeader
         eyebrow="Vitrine"
         title="Commandes en ligne"
-        subtitle="Suivez les commandes passées sur le site Merkey (paiement à la livraison)"
+        subtitle="Suivez les commandes passées sur le site Merkey (paiement à la livraison)."
       />
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card>
-          <CardContent className="flex items-center gap-3 p-5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100">
-              <Clock className="h-5 w-5 text-amber-700" />
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-wide text-gray-500">En attente</p>
-              <p className="text-2xl font-semibold">{pendingCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-3 p-5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100">
-              <CheckCircle2 className="h-5 w-5 text-green-700" />
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-wide text-gray-500">Livrées</p>
-              <p className="text-2xl font-semibold">{deliveredCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-3 p-5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand/15">
-              <DollarSign className="h-5 w-5 text-brand" />
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-wide text-gray-500">Chiffre d'affaires</p>
-              <p className="text-2xl font-semibold">{revenue.toFixed(2)} $</p>
-            </div>
-          </CardContent>
-        </Card>
+        <KpiCard label="En attente" value={pendingCount} icon={Clock} />
+        <KpiCard label="Livrées" value={deliveredCount} icon={CheckCircle2} />
+        <KpiCard label="Chiffre d'affaires" value={`${revenue.toFixed(2)} $`} icon={DollarSign} />
       </div>
 
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle>Liste des commandes</CardTitle>
-            <Badge variant="outline" className="w-fit">
-              {orders.length} commande{orders.length > 1 ? 's' : ''}
-            </Badge>
-          </div>
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <Input
-                placeholder="Rechercher par référence, client ou téléphone..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'all' | OrderStatus)}
-              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
-              aria-label="Filtrer par statut"
-            >
-              <option value="all">Tous les statuts</option>
-              {STATUS_OPTIONS.map((status) => (
-                <option key={status} value={status}>
-                  {STATUS_LABELS[status]}
-                </option>
-              ))}
-            </select>
-          </div>
+        <CardHeader className="gap-4">
+          <CardTitle className="text-base font-semibold">Liste des commandes</CardTitle>
+          <DataTableToolbar
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            searchPlaceholder="Rechercher une référence, un client ou un téléphone…"
+            count={filteredOrders.length}
+            countLabel="commande"
+            filters={
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | OrderStatus)}
+                className="h-10 rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                aria-label="Filtrer par statut"
+              >
+                <option value="all">Tous les statuts</option>
+                {STATUS_OPTIONS.map((status) => (
+                  <option key={status} value={status}>
+                    {STATUS_LABELS[status]}
+                  </option>
+                ))}
+              </select>
+            }
+          />
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Référence</TableHead>
-                  <TableHead>Client</TableHead>
-                  <TableHead>Ville</TableHead>
-                  <TableHead>Articles</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Statut</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredOrders.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center text-gray-500">
-                      <div className="flex flex-col items-center gap-2 py-6">
-                        <ShoppingBag className="h-8 w-8 text-gray-300" />
-                        <span>Aucune commande en ligne pour le moment</span>
+          {filteredOrders.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+              <ShoppingBag className="size-8 text-muted-foreground/50" />
+              <span>Aucune commande trouvée.</span>
+            </div>
+          ) : (
+            <>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Référence</TableHead>
+                      <TableHead>Client</TableHead>
+                      <TableHead>Ville</TableHead>
+                      <TableHead>Articles</TableHead>
+                      <TableHead>Total</TableHead>
+                      <TableHead>Statut</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredOrders.map((order) => {
+                      const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
+                      return (
+                        <TableRow key={order.id}>
+                          <TableCell className="font-mono text-xs font-medium">{order.reference}</TableCell>
+                          <TableCell>
+                            <div>
+                              <p className="font-medium text-foreground">{order.customerName}</p>
+                              <p className="text-xs text-muted-foreground">{order.customerPhone}</p>
+                            </div>
+                          </TableCell>
+                          <TableCell>{order.customerCity ?? '—'}</TableCell>
+                          <TableCell>{units}</TableCell>
+                          <TableCell className="font-medium">{order.total.toFixed(2)} $</TableCell>
+                          <TableCell>
+                            <select
+                              value={order.status}
+                              onChange={(e) =>
+                                handleStatusChange(order, e.target.value as OrderStatus)
+                              }
+                              className="h-8 rounded-lg border border-border bg-card px-2 text-xs font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                              aria-label={`Statut de ${order.reference}`}
+                            >
+                              {[order.status, ...ALLOWED_TRANSITIONS[order.status]].map((status) => (
+                                <option key={status} value={status}>
+                                  {STATUS_LABELS[status]}
+                                </option>
+                              ))}
+                            </select>
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {order.createdAt.toLocaleDateString('fr-FR')}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Voir ${order.reference}`}
+                              onClick={() => setSelectedOrder(order)}
+                            >
+                              <Eye className="size-4" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="space-y-3 md:hidden">
+                {filteredOrders.map((order) => {
+                  const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
+                  return (
+                    <div key={order.id} className="rounded-xl border border-border bg-card p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-mono text-xs font-medium text-muted-foreground">
+                            {order.reference}
+                          </p>
+                          <p className="mt-1 truncate font-medium text-foreground">{order.customerName}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {order.customerPhone} · {order.customerCity ?? '—'}
+                          </p>
+                        </div>
+                        <StatusBadge tone={STATUS_TONES[order.status]}>
+                          {STATUS_LABELS[order.status]}
+                        </StatusBadge>
                       </div>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredOrders.map((order) => {
-                    const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
-                    return (
-                      <TableRow key={order.id}>
-                        <TableCell className="font-mono text-sm">{order.reference}</TableCell>
-                        <TableCell>
-                          <div>
-                            <p className="font-medium">{order.customerName}</p>
-                            <p className="text-sm text-gray-500">{order.customerPhone}</p>
-                          </div>
-                        </TableCell>
-                        <TableCell>{order.customerCity ?? '—'}</TableCell>
-                        <TableCell>{units}</TableCell>
-                        <TableCell className="font-medium">{order.total.toFixed(2)} $</TableCell>
-                        <TableCell>
-                          <select
-                            value={order.status}
-                            onChange={(e) =>
-                              handleStatusChange(order, e.target.value as OrderStatus)
-                            }
-                            className={`h-8 rounded-md border px-2 text-xs font-medium ${STATUS_CLASSES[order.status]}`}
-                          >
-                            {[order.status, ...ALLOWED_TRANSITIONS[order.status]].map((status) => (
-                              <option key={status} value={status}>
-                                {STATUS_LABELS[status]}
-                              </option>
-                            ))}
-                          </select>
-                        </TableCell>
-                        <TableCell className="text-sm text-gray-500">
-                          {order.createdAt.toLocaleDateString('fr-FR')}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button variant="ghost" size="sm" onClick={() => setSelectedOrder(order)}>
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                      <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
+                        <div className="text-sm">
+                          <span className="text-muted-foreground">{units} article(s) · </span>
+                          <span className="font-semibold">{order.total.toFixed(2)} $</span>
+                        </div>
+                        <Button variant="outline" size="sm" onClick={() => setSelectedOrder(order)}>
+                          <Eye className="size-4" />
+                          Voir
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
       <Dialog open={!!selectedOrder} onOpenChange={(open) => !open && setSelectedOrder(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Commande {selectedOrder?.reference}</DialogTitle>
           </DialogHeader>
@@ -309,10 +312,10 @@ export function Orders() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs uppercase tracking-wide text-gray-500">Statut</p>
-                  <Badge variant="outline" className={STATUS_CLASSES[selectedOrder.status]}>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Statut</p>
+                  <StatusBadge tone={STATUS_TONES[selectedOrder.status]}>
                     {STATUS_LABELS[selectedOrder.status]}
-                  </Badge>
+                  </StatusBadge>
                 </div>
                 <div>
                   <p className="text-xs uppercase tracking-wide text-gray-500">Boutique</p>
@@ -321,14 +324,34 @@ export function Orders() {
               </div>
 
               {selectedOrder.note && (
-                <div className="rounded-lg bg-gray-50 p-3 text-sm">
+                <div className="rounded-lg bg-muted p-3 text-sm">
                   <span className="font-medium">Note : </span>
                   {selectedOrder.note}
                 </div>
               )}
 
+              {ALLOWED_TRANSITIONS[selectedOrder.status].length > 0 && (
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Mettre à jour le statut
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {ALLOWED_TRANSITIONS[selectedOrder.status].map((status) => (
+                      <Button
+                        key={status}
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleStatusChange(selectedOrder, status)}
+                      >
+                        {STATUS_LABELS[status]}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
-                <p className="mb-2 text-xs uppercase tracking-wide text-gray-500">Historique</p>
+                <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">Historique</p>
                 <div className="space-y-2 border-l pl-3">
                   {selectedOrder.events?.length ? (
                     selectedOrder.events.map((event) => (
@@ -406,10 +429,10 @@ export function Orders() {
                 href={whatsappOrderLink(selectedOrder)}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-green-600 px-3 text-sm font-medium text-white hover:bg-green-700"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
               >
-                <MessageCircle className="h-4 w-4" />
-                Notifier le client via WhatsApp
+                <MessageCircle className="size-4 text-primary" />
+                Contacter le client
               </a>
             </div>
           )}

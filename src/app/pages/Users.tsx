@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { KpiCard } from '../components/KpiCard';
+import { DataTableToolbar } from '../components/DataTableToolbar';
+import { StatusBadge } from '../components/StatusBadge';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useStore } from '../context/StoreContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -20,14 +24,23 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table';
-import { Badge } from '../components/ui/badge';
-import { Plus, Pencil, Trash2, Search, UserCircle } from 'lucide-react';
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  UserCircle,
+  Users as UsersIcon,
+  ShieldCheck,
+  Briefcase,
+  UserCheck,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import type { User } from '../types';
 
 export function Users() {
   const { users, addUser, updateUser, deleteUser, currentUser } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
+  const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [formData, setFormData] = useState<Partial<User>>({
@@ -100,181 +113,223 @@ export function Users() {
       return;
     }
 
-    if (confirm(`Êtes-vous sûr de vouloir supprimer ${user.name} ?`)) {
-      deleteUser(user.id);
-      toast.success('Utilisateur supprimé', {
-        description: `${user.name} a été supprimé avec succès.`,
-      });
-    }
+    setUserToDelete(user);
+  };
+
+  const confirmDelete = () => {
+    if (!userToDelete) return;
+    deleteUser(userToDelete.id);
+    toast.success('Utilisateur supprimé', {
+      description: `${userToDelete.name} a été supprimé avec succès.`,
+    });
+    setUserToDelete(null);
   };
 
   const getRoleBadge = (role: User['role']) => {
     switch (role) {
       case 'admin':
-        return <Badge className="bg-purple-100 text-purple-700">Administrateur</Badge>;
+        return <StatusBadge tone="info">Administrateur</StatusBadge>;
       case 'manager':
-        return <Badge className="bg-blue-100 text-blue-700">Gestionnaire</Badge>;
+        return <StatusBadge tone="warning">Gestionnaire</StatusBadge>;
       case 'employee':
-        return <Badge className="bg-gray-100 text-gray-700">Employé</Badge>;
+        return <StatusBadge tone="neutral">Employé</StatusBadge>;
     }
   };
 
   const getStatusBadge = (status: User['status']) => {
     return status === 'active' ? (
-      <Badge className="bg-green-100 text-green-700">Actif</Badge>
+      <StatusBadge tone="success">Actif</StatusBadge>
     ) : (
-      <Badge variant="outline" className="bg-gray-100 text-gray-700">Inactif</Badge>
+      <StatusBadge tone="neutral">Inactif</StatusBadge>
     );
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-6 lg:p-8">
       <PageHeader
-        eyebrow="Équipe"
-        title="Gestion des Utilisateurs"
-        subtitle="Gérez les accès et les rôles"
+        eyebrow="Administration"
+        title="Utilisateurs"
+        subtitle="Gérez les accès, les rôles et les statuts de votre équipe."
+        actions={
+          isAdmin ? (
+            <Button variant="brand" onClick={() => handleOpenDialog()}>
+              <Plus className="size-4" />
+              Nouvel utilisateur
+            </Button>
+          ) : undefined
+        }
       />
 
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Total" value={users.length} icon={UsersIcon} />
+        <KpiCard
+          label="Administrateurs"
+          value={users.filter((u) => u.role === 'admin').length}
+          icon={ShieldCheck}
+        />
+        <KpiCard
+          label="Gestionnaires"
+          value={users.filter((u) => u.role === 'manager').length}
+          icon={Briefcase}
+        />
+        <KpiCard
+          label="Actifs"
+          value={users.filter((u) => u.status === 'active').length}
+          icon={UserCheck}
+        />
+      </div>
+
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle>Liste des Utilisateurs</CardTitle>
-            {isAdmin && (
-              <Button
-                variant="brand"
-                className="w-full sm:w-auto"
-                onClick={() => handleOpenDialog()}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Ajouter un Utilisateur
-              </Button>
-            )}
-          </div>
-          <div className="relative mt-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              placeholder="Rechercher par nom ou email..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
+        <CardHeader className="gap-4">
+          <CardTitle className="text-base font-semibold">Membres de l'équipe</CardTitle>
+          <DataTableToolbar
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            searchPlaceholder="Rechercher un nom ou un email…"
+            count={filteredUsers.length}
+            countLabel="utilisateur"
+          />
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Utilisateur</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Rôle</TableHead>
-                  <TableHead>Statut</TableHead>
-                  <TableHead>Date de Création</TableHead>
-                  {isAdmin && <TableHead className="text-right">Actions</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredUsers.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center text-gray-500">
-                      Aucun utilisateur trouvé
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredUsers.map((user) => (
-                    <TableRow key={user.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
-                            <UserCircle className="w-6 h-6" />
-                          </div>
-                          <div>
-                            <p className="font-medium">{user.name}</p>
-                            {user.id === currentUser.id && (
-                              <Badge variant="outline" className="text-xs mt-1">
-                                Vous
-                              </Badge>
-                            )}
-                          </div>
+          {filteredUsers.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+              Aucun utilisateur trouvé.
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3 lg:hidden">
+                {filteredUsers.map((user) => (
+                  <div key={user.id} className="rounded-lg border border-border p-4">
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
+                        <UserCircle className="size-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-foreground">{user.name}</p>
+                          {user.id === currentUser.id && (
+                            <StatusBadge tone="neutral">Vous</StatusBadge>
+                          )}
                         </div>
-                      </TableCell>
-                      <TableCell>{user.email}</TableCell>
-                      <TableCell>{getRoleBadge(user.role)}</TableCell>
-                      <TableCell>{getStatusBadge(user.status)}</TableCell>
-                      <TableCell>
-                        {new Date(user.createdAt).toLocaleDateString('fr-FR')}
-                      </TableCell>
+                        <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {getRoleBadge(user.role)}
+                      {getStatusBadge(user.status)}
+                    </div>
+                    <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
+                      <p className="text-xs text-muted-foreground">
+                        Créé le {new Date(user.createdAt).toLocaleDateString('fr-FR')}
+                      </p>
                       {isAdmin && (
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
+                        <div className="flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Modifier ${user.name}`}
+                            onClick={() => handleOpenDialog(user)}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                          {user.id !== currentUser.id && (
                             <Button
                               variant="ghost"
-                              size="sm"
-                              onClick={() => handleOpenDialog(user)}
+                              size="icon"
+                              aria-label={`Supprimer ${user.name}`}
+                              onClick={() => handleDelete(user)}
                             >
-                              <Pencil className="w-4 h-4" />
+                              <Trash2 className="size-4 text-danger" />
                             </Button>
-                            {user.id !== currentUser.id && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleDelete(user)}
-                              >
-                                <Trash2 className="w-4 h-4 text-red-600" />
-                              </Button>
-                            )}
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden lg:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Utilisateur</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Rôle</TableHead>
+                      <TableHead>Statut</TableHead>
+                      <TableHead>Date de création</TableHead>
+                      {isAdmin && <TableHead className="text-right">Actions</TableHead>}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredUsers.map((user) => (
+                      <TableRow key={user.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <span className="flex size-9 items-center justify-center rounded-full bg-muted text-primary">
+                              <UserCircle className="size-4" />
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <p className="font-medium text-foreground">{user.name}</p>
+                              {user.id === currentUser.id && (
+                                <StatusBadge tone="neutral">Vous</StatusBadge>
+                              )}
+                            </div>
                           </div>
                         </TableCell>
-                      )}
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Summary */}
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-sm text-gray-500">Total</p>
-                <p className="text-2xl font-bold text-gray-900">{users.length}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-sm text-gray-500">Administrateurs</p>
-                <p className="text-2xl font-bold text-purple-600">
-                  {users.filter((u) => u.role === 'admin').length}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-sm text-gray-500">Gestionnaires</p>
-                <p className="text-2xl font-bold text-blue-600">
-                  {users.filter((u) => u.role === 'manager').length}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-sm text-gray-500">Actifs</p>
-                <p className="text-2xl font-bold text-green-600">
-                  {users.filter((u) => u.status === 'active').length}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
+                        <TableCell>{user.email}</TableCell>
+                        <TableCell>{getRoleBadge(user.role)}</TableCell>
+                        <TableCell>{getStatusBadge(user.status)}</TableCell>
+                        <TableCell>{new Date(user.createdAt).toLocaleDateString('fr-FR')}</TableCell>
+                        {isAdmin && (
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Modifier ${user.name}`}
+                                onClick={() => handleOpenDialog(user)}
+                              >
+                                <Pencil className="size-4" />
+                              </Button>
+                              {user.id !== currentUser.id && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Supprimer ${user.name}`}
+                                  onClick={() => handleDelete(user)}
+                                >
+                                  <Trash2 className="size-4 text-danger" />
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={!!userToDelete}
+        onOpenChange={(open) => !open && setUserToDelete(null)}
+        title="Supprimer cet utilisateur ?"
+        description={`Le compte de « ${userToDelete?.name ?? ''} » sera définitivement supprimé.`}
+        confirmLabel="Supprimer"
+        onConfirm={confirmDelete}
+      />
 
       {/* Dialog d'ajout/modification */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editingUser ? 'Modifier l\'Utilisateur' : 'Ajouter un Utilisateur'}
+              {editingUser ? "Modifier l'utilisateur" : 'Nouvel utilisateur'}
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSubmit}>
@@ -308,14 +363,14 @@ export function Users() {
                   onChange={(e) =>
                     setFormData({ ...formData, role: e.target.value as User['role'] })
                   }
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex h-10 w-full rounded-lg border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   required
                 >
                   <option value="admin">Administrateur</option>
                   <option value="manager">Gestionnaire</option>
                   <option value="employee">Employé</option>
                 </select>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {formData.role === 'admin' && 'Accès complet à toutes les fonctionnalités'}
                   {formData.role === 'manager' && 'Peut gérer les produits et stocks'}
                   {formData.role === 'employee' && 'Accès en lecture seule'}
@@ -330,7 +385,7 @@ export function Users() {
                   onChange={(e) =>
                     setFormData({ ...formData, status: e.target.value as User['status'] })
                   }
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex h-10 w-full rounded-lg border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   required
                 >
                   <option value="active">Actif</option>

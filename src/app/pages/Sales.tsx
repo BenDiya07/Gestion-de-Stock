@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { KpiCard } from '../components/KpiCard';
+import { DataTableToolbar } from '../components/DataTableToolbar';
+import { StatusBadge } from '../components/StatusBadge';
 import { useStore } from '../context/StoreContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -28,6 +31,7 @@ import type { Sale } from '../types';
 export function Sales() {
   const { sales, products, addSale, currentUser, stores, stockByStore } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | Sale['status']>('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [formData, setFormData] = useState<Partial<Sale>>({
     productId: '',
@@ -64,9 +68,10 @@ export function Sales() {
     : 0;
 
   const filteredSales = sales.filter((sale) => {
+    if (statusFilter !== 'all' && sale.status !== statusFilter) return false;
     const product = products.find((p) => p.id === sale.productId);
     const searchLower = searchTerm.toLowerCase();
-    
+
     return (
       product?.name.toLowerCase().includes(searchLower) ||
       sale.customerName?.toLowerCase().includes(searchLower) ||
@@ -169,152 +174,170 @@ export function Sales() {
   const getStatusBadge = (status: Sale['status']) => {
     switch (status) {
       case 'completed':
-        return <Badge className="bg-green-100 text-green-700">Complété</Badge>;
+        return <StatusBadge tone="success">Complété</StatusBadge>;
       case 'pending':
-        return <Badge className="bg-yellow-100 text-yellow-700">En attente</Badge>;
+        return <StatusBadge tone="warning">En attente</StatusBadge>;
       case 'cancelled':
-        return <Badge variant="destructive">Annulé</Badge>;
+        return <StatusBadge tone="danger">Annulé</StatusBadge>;
     }
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-6 lg:p-8">
       <PageHeader
         eyebrow="Ventes"
-        title="Gestion des Ventes"
-        subtitle="Enregistrez et suivez vos ventes par boutique"
+        title="Ventes"
+        subtitle="Enregistrez et suivez vos ventes par boutique."
+        actions={
+          <Button variant="brand" onClick={handleOpenDialog}>
+            <Plus className="size-4" />
+            Nouvelle vente
+          </Button>
+        }
       />
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-lg bg-green-100 text-green-600 flex items-center justify-center">
-                <DollarSign className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Total des Ventes</p>
-                <p className="text-2xl font-bold text-gray-900">{totalSales.toFixed(2)} $</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
-                <Package className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Articles Vendus</p>
-                <p className="text-2xl font-bold text-gray-900">{totalQuantity}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center">
-                <TrendingUp className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Nombre de Ventes</p>
-                <p className="text-2xl font-bold text-gray-900">
-                  {sales.filter((s) => s.status === 'completed').length}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <KpiCard label="Total des Ventes" value={`${totalSales.toFixed(2)} $`} icon={DollarSign} />
+        <KpiCard label="Articles Vendus" value={totalQuantity} icon={Package} />
+        <KpiCard
+          label="Nombre de Ventes"
+          value={sales.filter((s) => s.status === 'completed').length}
+          icon={TrendingUp}
+        />
       </div>
 
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle>Historique des Ventes</CardTitle>
-            <Button
-              variant="brand"
-              className="w-full sm:w-auto"
-              onClick={handleOpenDialog}
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Nouvelle Vente
-            </Button>
-          </div>
-          <div className="relative mt-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              placeholder="Rechercher par produit ou client..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
+        <CardHeader className="gap-4">
+          <CardTitle className="text-base font-semibold">Historique des ventes</CardTitle>
+          <DataTableToolbar
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            searchPlaceholder="Rechercher un produit, un client ou une boutique…"
+            count={filteredSales.length}
+            countLabel="vente"
+            filters={
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | Sale['status'])}
+                className="h-10 rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                aria-label="Filtrer par statut"
+              >
+                <option value="all">Tous les statuts</option>
+                <option value="completed">Complété</option>
+                <option value="pending">En attente</option>
+                <option value="cancelled">Annulé</option>
+              </select>
+            }
+          />
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Produit</TableHead>
-                  <TableHead>Boutique</TableHead>
-                  <TableHead>Client</TableHead>
-                  <TableHead>Quantité</TableHead>
-                  <TableHead>Prix Unit.</TableHead>
-                  <TableHead>Prix Total</TableHead>
-                  <TableHead>Statut</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredSales.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center text-gray-500">
-                      Aucune vente trouvée
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredSales
-                    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                    .map((sale) => {
-                      const product = products.find((p) => p.id === sale.productId);
+          {filteredSales.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+              Aucune vente trouvée.
+            </div>
+          ) : (
+            <>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Produit</TableHead>
+                      <TableHead>Boutique</TableHead>
+                      <TableHead>Client</TableHead>
+                      <TableHead>Quantité</TableHead>
+                      <TableHead>Prix unit.</TableHead>
+                      <TableHead>Total</TableHead>
+                      <TableHead>Statut</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredSales
+                      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                      .map((sale) => {
+                        const product = products.find((p) => p.id === sale.productId);
 
-                      return (
-                        <TableRow key={sale.id}>
-                          <TableCell>
-                            {new Date(sale.date).toLocaleDateString('fr-FR', {
-                              day: '2-digit',
-                              month: '2-digit',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </TableCell>
-                          <TableCell>
-                            <div>
-                              <p className="font-medium">{product?.name}</p>
-                              <p className="text-sm text-gray-500">{product?.sku}</p>
-                            </div>
-                          </TableCell>
-                          <TableCell>{storeName(sale.storeId)}</TableCell>
-                          <TableCell>{sale.customerName || 'N/A'}</TableCell>
-                          <TableCell>{sale.quantity}</TableCell>
-                          <TableCell>{sale.unitPrice.toFixed(2)} $</TableCell>
-                          <TableCell className="font-semibold text-green-600">
-                            {sale.totalPrice.toFixed(2)} $
-                          </TableCell>
-                          <TableCell>{getStatusBadge(sale.status)}</TableCell>
-                        </TableRow>
-                      );
-                    })
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                        return (
+                          <TableRow key={sale.id}>
+                            <TableCell className="text-sm text-muted-foreground">
+                              {new Date(sale.date).toLocaleDateString('fr-FR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </TableCell>
+                            <TableCell>
+                              <div>
+                                <p className="font-medium text-foreground">{product?.name}</p>
+                                <p className="text-xs text-muted-foreground">{product?.sku}</p>
+                              </div>
+                            </TableCell>
+                            <TableCell>{storeName(sale.storeId)}</TableCell>
+                            <TableCell>{sale.customerName || 'N/A'}</TableCell>
+                            <TableCell>{sale.quantity}</TableCell>
+                            <TableCell>{sale.unitPrice.toFixed(2)} $</TableCell>
+                            <TableCell className="font-semibold text-success">
+                              {sale.totalPrice.toFixed(2)} $
+                            </TableCell>
+                            <TableCell>{getStatusBadge(sale.status)}</TableCell>
+                          </TableRow>
+                        );
+                      })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="space-y-3 md:hidden">
+                {filteredSales
+                  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                  .map((sale) => {
+                    const product = products.find((p) => p.id === sale.productId);
+                    return (
+                      <div key={sale.id} className="rounded-xl border border-border bg-card p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-foreground">{product?.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {product?.sku} · {storeName(sale.storeId)}
+                            </p>
+                          </div>
+                          {getStatusBadge(sale.status)}
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-sm">
+                          <div>
+                            <p className="text-xs text-muted-foreground">Client</p>
+                            <p className="truncate">{sale.customerName || 'N/A'}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-muted-foreground">Quantité</p>
+                            <p>{sale.quantity}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-muted-foreground">Prix unitaire</p>
+                            <p>{sale.unitPrice.toFixed(2)} $</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-muted-foreground">Total</p>
+                            <p className="font-semibold text-success">{sale.totalPrice.toFixed(2)} $</p>
+                          </div>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {new Date(sale.date).toLocaleDateString('fr-FR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                    );
+                  })}
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
 

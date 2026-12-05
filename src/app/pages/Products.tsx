@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { DataTableToolbar } from '../components/DataTableToolbar';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { StatusBadge } from '../components/StatusBadge';
 import { useStore } from '../context/StoreContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -74,6 +77,7 @@ export function Products() {
     isDemoMode,
   } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -235,151 +239,222 @@ export function Products() {
       return;
     }
 
-    if (confirm(`Êtes-vous sûr de vouloir supprimer ${product.name} ?`)) {
-      deleteProduct(product.id);
-      toast.success('Produit supprimé', {
-        description: `${product.name} a été supprimé avec succès.`,
-      });
-    }
+    setProductToDelete(product);
+  };
+
+  const confirmDelete = () => {
+    if (!productToDelete) return;
+    deleteProduct(productToDelete.id);
+    toast.success('Produit supprimé', {
+      description: `${productToDelete.name} a été supprimé avec succès.`,
+    });
+    setProductToDelete(null);
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-6 lg:p-8">
       <PageHeader
         eyebrow="Catalogue"
-        title="Gestion des Produits"
-        subtitle="Gérez votre catalogue de lunettes"
+        title="Produits"
+        subtitle="Gérez votre catalogue de lunettes et la visibilité vitrine."
+        actions={
+          isAdmin ? (
+            <Button variant="brand" onClick={() => handleOpenDialog()}>
+              <Plus className="size-4" />
+              Nouveau produit
+            </Button>
+          ) : undefined
+        }
       />
 
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle>Liste des Produits</CardTitle>
-            {isAdmin && (
-              <Button
-                variant="brand"
-                className="w-full sm:w-auto"
-                onClick={() => handleOpenDialog()}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Ajouter un Produit
-              </Button>
-            )}
-          </div>
-          <div className="relative mt-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              placeholder="Rechercher par nom, SKU ou catégorie..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
+        <CardHeader className="gap-4">
+          <CardTitle className="text-base font-semibold">Catalogue produits</CardTitle>
+          <DataTableToolbar
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            searchPlaceholder="Rechercher un nom, un SKU ou une catégorie…"
+            count={filteredProducts.length}
+            countLabel="produit"
+          />
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nom</TableHead>
-                  <TableHead>SKU</TableHead>
-                  <TableHead>Catégorie</TableHead>
-                  <TableHead>Prix</TableHead>
-                  <TableHead>Stock</TableHead>
-                  <TableHead>Stock Min</TableHead>
-                  <TableHead>Statut</TableHead>
-                  {isAdmin && <TableHead className="text-right">Actions</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredProducts.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center text-gray-500">
-                      Aucun produit trouvé
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredProducts.map((product) => {
-                    const supplier = suppliers.find((s) => s.id === product.supplierId);
-                    const isLowStock = product.stock < product.minStock;
+          {filteredProducts.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+              Aucun produit trouvé.
+            </div>
+          ) : (
+            <>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Produit</TableHead>
+                      <TableHead>SKU</TableHead>
+                      <TableHead>Catégorie</TableHead>
+                      <TableHead>Prix</TableHead>
+                      <TableHead>Stock</TableHead>
+                      <TableHead>Statut</TableHead>
+                      {isAdmin && <TableHead className="text-right">Actions</TableHead>}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredProducts.map((product) => {
+                      const supplier = suppliers.find((s) => s.id === product.supplierId);
+                      const isLowStock = product.stock < product.minStock;
+                      const stockTone = product.stock === 0 ? 'danger' : isLowStock ? 'warning' : 'success';
 
-                    return (
-                      <TableRow key={product.id}>
-                        <TableCell>
-                          <div className="flex items-center gap-3">
-                            {product.imageUrl ? (
-                              <img
-                                src={product.imageUrl}
-                                alt={product.name}
-                                className="h-10 w-10 rounded-md object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-10 w-10 items-center justify-center rounded-md bg-gray-100">
-                                <ImageIcon className="h-4 w-4 text-gray-400" />
+                      return (
+                        <TableRow key={product.id}>
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              {product.imageUrl ? (
+                                <img
+                                  src={product.imageUrl}
+                                  alt={product.name}
+                                  className="h-[50px] w-10 rounded-lg object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-[50px] w-10 items-center justify-center rounded-lg bg-muted">
+                                  <ImageIcon className="size-4 text-muted-foreground" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-medium text-foreground">{product.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {supplier?.name ?? 'Sans fournisseur'}
+                                </p>
                               </div>
-                            )}
-                            <div>
-                              <p className="font-medium">{product.name}</p>
-                              <p className="text-sm text-gray-500">{supplier?.name}</p>
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-mono text-sm">{product.sku}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{product.category}</Badge>
-                        </TableCell>
-                        <TableCell>{product.price.toFixed(2)} $</TableCell>
-                        <TableCell>
-                          <span
-                            className={
-                              isLowStock ? 'text-red-600 font-semibold' : 'text-gray-900'
-                            }
-                          >
-                            {product.stock}
-                          </span>
-                        </TableCell>
-                        <TableCell>{product.minStock}</TableCell>
-                        <TableCell>
-                          {isLowStock ? (
-                            <Badge variant="destructive" className="flex items-center gap-1 w-fit">
-                              <AlertTriangle className="w-3 h-3" />
-                              Stock bas
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="bg-green-50 text-green-700">
-                              OK
-                            </Badge>
-                          )}
-                        </TableCell>
-                        {isAdmin && (
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleOpenDialog(product)}
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleDelete(product)}
-                              >
-                                <Trash2 className="w-4 h-4 text-red-600" />
-                              </Button>
                             </div>
                           </TableCell>
+                          <TableCell className="font-mono text-xs text-muted-foreground">
+                            {product.sku}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline">{product.category}</Badge>
+                          </TableCell>
+                          <TableCell className="font-medium">{product.price.toFixed(2)} $</TableCell>
+                          <TableCell>
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="font-semibold text-foreground">{product.stock}</span>
+                              <span className="text-xs text-muted-foreground">min. {product.minStock}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-1.5">
+                              <StatusBadge tone={stockTone}>
+                                {product.stock === 0 ? 'Rupture' : isLowStock ? 'Stock bas' : 'Disponible'}
+                              </StatusBadge>
+                              <StatusBadge tone={product.isActive === false ? 'neutral' : 'success'}>
+                                {product.isActive === false ? 'Inactif' : 'Actif'}
+                              </StatusBadge>
+                              {product.isNew && <StatusBadge tone="info">Nouveau</StatusBadge>}
+                              {product.isFeatured && <StatusBadge tone="warning">Mis en avant</StatusBadge>}
+                            </div>
+                          </TableCell>
+                          {isAdmin && (
+                            <TableCell className="text-right">
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Modifier ${product.name}`}
+                                  onClick={() => handleOpenDialog(product)}
+                                >
+                                  <Pencil className="size-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Supprimer ${product.name}`}
+                                  onClick={() => handleDelete(product)}
+                                >
+                                  <Trash2 className="size-4 text-danger" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="space-y-3 md:hidden">
+                {filteredProducts.map((product) => {
+                  const supplier = suppliers.find((s) => s.id === product.supplierId);
+                  const isLowStock = product.stock < product.minStock;
+                  const stockTone = product.stock === 0 ? 'danger' : isLowStock ? 'warning' : 'success';
+
+                  return (
+                    <div key={product.id} className="rounded-xl border border-border bg-card p-4">
+                      <div className="flex gap-3">
+                        {product.imageUrl ? (
+                          <img
+                            src={product.imageUrl}
+                            alt={product.name}
+                            className="h-[50px] w-10 shrink-0 rounded-lg object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-[50px] w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                            <ImageIcon className="size-4 text-muted-foreground" />
+                          </div>
                         )}
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium text-foreground">{product.name}</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {product.sku} · {supplier?.name ?? 'Sans fournisseur'}
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold">{product.price.toFixed(2)} $</span>
+                            <StatusBadge tone={stockTone}>
+                              {product.stock === 0 ? 'Rupture' : isLowStock ? `Stock ${product.stock}` : `${product.stock} en stock`}
+                            </StatusBadge>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        <Badge variant="outline">{product.category}</Badge>
+                        <StatusBadge tone={product.isActive === false ? 'neutral' : 'success'}>
+                          {product.isActive === false ? 'Inactif' : 'Actif'}
+                        </StatusBadge>
+                        {product.isNew && <StatusBadge tone="info">Nouveau</StatusBadge>}
+                        {product.isFeatured && <StatusBadge tone="warning">Mis en avant</StatusBadge>}
+                      </div>
+                      {isAdmin && (
+                        <div className="mt-3 flex justify-end gap-2 border-t border-border pt-3">
+                          <Button variant="outline" size="sm" onClick={() => handleOpenDialog(product)}>
+                            <Pencil className="size-4" />
+                            Modifier
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Supprimer ${product.name}`}
+                            onClick={() => handleDelete(product)}
+                          >
+                            <Trash2 className="size-4 text-danger" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={!!productToDelete}
+        onOpenChange={(open) => !open && setProductToDelete(null)}
+        title="Supprimer ce produit ?"
+        description={`Le produit « ${productToDelete?.name ?? ''} » sera définitivement supprimé du catalogue.`}
+        confirmLabel="Supprimer"
+        onConfirm={confirmDelete}
+      />
 
       {/* Dialog d'ajout/modification */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

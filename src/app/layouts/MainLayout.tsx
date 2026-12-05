@@ -66,22 +66,22 @@ type NavigationGroup = {
 
 const navigationGroups: NavigationGroup[] = [
   {
-    label: 'Pilotage',
-    items: [
-      { path: '/', icon: LayoutDashboard, label: 'Tableau de bord' },
-      { path: '/predictions', icon: TrendingUp, label: 'PrÃ©visions' },
-    ],
+    label: 'Général',
+    items: [{ path: '/', icon: LayoutDashboard, label: 'Tableau de bord' }],
   },
   {
     label: 'Catalogue',
+    items: [{ path: '/products', icon: Package, label: 'Produits' }],
+  },
+  {
+    label: 'Inventaire',
     items: [
-      { path: '/products', icon: Package, label: 'Produits' },
-      { path: '/suppliers', icon: Building2, label: 'Fournisseurs' },
       { path: '/supplies', icon: Truck, label: 'Approvisionnements' },
+      { path: '/stores', icon: Store, label: 'Boutiques' },
     ],
   },
   {
-    label: 'Ventes',
+    label: 'Commerce',
     items: [
       { path: '/sales', icon: ShoppingCart, label: 'Ventes' },
       { path: '/orders', icon: ShoppingBag, label: 'Commandes' },
@@ -89,9 +89,16 @@ const navigationGroups: NavigationGroup[] = [
     ],
   },
   {
-    label: 'Organisation',
+    label: 'Partenaires',
+    items: [{ path: '/suppliers', icon: Building2, label: 'Fournisseurs' }],
+  },
+  {
+    label: 'Intelligence',
+    items: [{ path: '/predictions', icon: TrendingUp, label: 'Prévisions' }],
+  },
+  {
+    label: 'Administration',
     items: [
-      { path: '/stores', icon: Store, label: 'Boutiques' },
       { path: '/users', icon: Users, label: 'Utilisateurs' },
       { path: '/history', icon: History, label: 'Historique' },
     ],
@@ -105,7 +112,7 @@ const pageLabels: Record<string, string> = Object.fromEntries(
 const roleLabels: Record<User['role'], string> = {
   admin: 'Administrateur',
   manager: 'Manager',
-  employee: 'EmployÃ©',
+  employee: 'Employé',
 };
 
 function readSidebarState(): boolean {
@@ -169,7 +176,7 @@ function AppSidebar({ pathname }: { pathname: string }) {
                 {group.items.map((item) => {
                   const isActive = pathname === item.path;
                   const Icon = item.icon;
-                  const showLowStock = item.path === '/products' && lowStockCount > 0;
+                  const showLowStock = item.path === '/' && lowStockCount > 0;
 
                   return (
                     <SidebarMenuItem key={item.path}>
@@ -245,7 +252,7 @@ function UserMenu({ user, onSignOut }: { user: User; onSignOut: () => void }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={onSignOut}>
           <LogOut />
-          Se dÃ©connecter
+          Se déconnecter
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -256,7 +263,7 @@ function MainHeader({ pathname, user, onSignOut }: { pathname: string; user: Use
   const currentLabel = pathname === '/' ? 'Tableau de bord' : (pageLabels[pathname] ?? 'Merkey');
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/90 sm:px-6 lg:px-8">
       <SidebarTrigger
         className="-ml-1 size-9 shrink-0 text-muted-foreground hover:text-foreground"
         aria-label="Afficher ou masquer le menu"

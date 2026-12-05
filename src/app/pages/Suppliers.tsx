@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { DataTableToolbar } from '../components/DataTableToolbar';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useStore } from '../context/StoreContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -28,6 +30,7 @@ export function Suppliers() {
   const { suppliers, products, addSupplier, updateSupplier, deleteSupplier, currentUser } =
     useStore();
   const [searchTerm, setSearchTerm] = useState('');
+  const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [formData, setFormData] = useState<Partial<Supplier>>({
@@ -105,117 +108,123 @@ export function Suppliers() {
       return;
     }
 
-    if (confirm(`Êtes-vous sûr de vouloir supprimer ${supplier.name} ?`)) {
-      deleteSupplier(supplier.id);
-      toast.success('Fournisseur supprimé', {
-        description: `${supplier.name} a été supprimé avec succès.`,
-      });
-    }
+    setSupplierToDelete(supplier);
+  };
+
+  const confirmDelete = () => {
+    if (!supplierToDelete) return;
+    deleteSupplier(supplierToDelete.id);
+    toast.success('Fournisseur supprimé', {
+      description: `${supplierToDelete.name} a été supprimé avec succès.`,
+    });
+    setSupplierToDelete(null);
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-6 lg:p-8">
       <PageHeader
-        eyebrow="Fournisseurs"
-        title="Gestion des Fournisseurs"
-        subtitle="Gérez vos partenaires fournisseurs"
+        eyebrow="Partenaires"
+        title="Fournisseurs"
+        subtitle="Gérez vos partenaires fournisseurs et leurs contacts."
+        actions={
+          isAdmin ? (
+            <Button variant="brand" onClick={() => handleOpenDialog()}>
+              <Plus className="size-4" />
+              Nouveau fournisseur
+            </Button>
+          ) : undefined
+        }
       />
 
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle>Liste des Fournisseurs</CardTitle>
-            {isAdmin && (
-              <Button
-                variant="brand"
-                className="w-full sm:w-auto"
-                onClick={() => handleOpenDialog()}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Ajouter un Fournisseur
-              </Button>
-            )}
-          </div>
-          <div className="relative mt-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              placeholder="Rechercher par nom, contact ou email..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
+        <CardHeader className="gap-4">
+          <CardTitle className="text-base font-semibold">Répertoire fournisseurs</CardTitle>
+          <DataTableToolbar
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            searchPlaceholder="Rechercher un nom, un contact ou un email…"
+            count={filteredSuppliers.length}
+            countLabel="fournisseur"
+          />
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredSuppliers.length === 0 ? (
-              <p className="col-span-full text-center text-gray-500 py-8">
-                Aucun fournisseur trouvé
-              </p>
-            ) : (
-              filteredSuppliers.map((supplier) => {
+          {filteredSuppliers.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+              Aucun fournisseur trouvé.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {filteredSuppliers.map((supplier) => {
                 const productsCount = products.filter((p) => p.supplierId === supplier.id).length;
 
                 return (
-                  <Card key={supplier.id} className="relative">
-                    <CardHeader>
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-12 h-12 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
-                            <Building2 className="w-6 h-6" />
-                          </div>
-                          <div>
-                            <CardTitle className="text-lg">{supplier.name}</CardTitle>
-                            <p className="text-sm text-gray-500">{supplier.contact}</p>
-                          </div>
-                        </div>
+                  <div key={supplier.id} className="rounded-xl border border-border bg-card p-5">
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
+                        <Building2 className="size-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-foreground">{supplier.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">{supplier.contact}</p>
                       </div>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-2 text-sm">
-                          <Mail className="w-4 h-4 text-gray-400" />
-                          <span className="text-gray-700">{supplier.email}</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-sm">
-                          <Phone className="w-4 h-4 text-gray-400" />
-                          <span className="text-gray-700">{supplier.phone}</span>
-                        </div>
-                        <div className="pt-3 border-t border-gray-200">
-                          <p className="text-sm text-gray-600 mb-2">{supplier.address}</p>
-                          <p className="text-sm text-gray-500">
-                            {productsCount} produit(s) associé(s)
-                          </p>
-                        </div>
-                        {isAdmin && (
-                          <div className="flex gap-2 pt-3">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="flex-1"
-                              onClick={() => handleOpenDialog(supplier)}
-                            >
-                              <Pencil className="w-4 h-4 mr-2" />
-                              Modifier
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleDelete(supplier)}
-                            >
-                              <Trash2 className="w-4 h-4 text-red-600" />
-                            </Button>
-                          </div>
-                        )}
+                    </div>
+
+                    <div className="mt-4 space-y-2 text-sm">
+                      <div className="flex items-center gap-2">
+                        <Mail className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="truncate text-foreground">{supplier.email}</span>
                       </div>
-                    </CardContent>
-                  </Card>
+                      <div className="flex items-center gap-2">
+                        <Phone className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="text-foreground">{supplier.phone}</span>
+                      </div>
+                      {supplier.address && (
+                        <p className="line-clamp-2 text-xs text-muted-foreground">{supplier.address}</p>
+                      )}
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+                      <p className="text-xs text-muted-foreground">
+                        {productsCount} produit{productsCount > 1 ? 's' : ''} associé
+                        {productsCount > 1 ? 's' : ''}
+                      </p>
+                      {isAdmin && (
+                        <div className="flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Modifier ${supplier.name}`}
+                            onClick={() => handleOpenDialog(supplier)}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Supprimer ${supplier.name}`}
+                            onClick={() => handleDelete(supplier)}
+                          >
+                            <Trash2 className="size-4 text-danger" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 );
-              })
-            )}
-          </div>
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={!!supplierToDelete}
+        onOpenChange={(open) => !open && setSupplierToDelete(null)}
+        title="Supprimer ce fournisseur ?"
+        description={`Le fournisseur « ${supplierToDelete?.name ?? ''} » sera définitivement supprimé.`}
+        confirmLabel="Supprimer"
+        onConfirm={confirmDelete}
+      />
 
       {/* Dialog d'ajout/modification */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

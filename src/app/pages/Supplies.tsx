@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { KpiCard } from '../components/KpiCard';
+import { DataTableToolbar } from '../components/DataTableToolbar';
+import { StatusBadge } from '../components/StatusBadge';
 import { useStore } from '../context/StoreContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -28,6 +31,7 @@ import type { Supply } from '../types';
 export function Supplies() {
   const { supplies, products, suppliers, addSupply, updateSupply, currentUser } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | Supply['status']>('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [formData, setFormData] = useState<Partial<Supply>>({
     supplierId: '',
@@ -42,10 +46,11 @@ export function Supplies() {
   const isAdmin = currentUser.role === 'admin' || currentUser.role === 'manager';
 
   const filteredSupplies = supplies.filter((supply) => {
+    if (statusFilter !== 'all' && supply.status !== statusFilter) return false;
     const product = products.find((p) => p.id === supply.productId);
     const supplier = suppliers.find((s) => s.id === supply.supplierId);
     const searchLower = searchTerm.toLowerCase();
-    
+
     return (
       product?.name.toLowerCase().includes(searchLower) ||
       supplier?.name.toLowerCase().includes(searchLower)
@@ -118,182 +123,211 @@ export function Supplies() {
   const getStatusBadge = (status: Supply['status']) => {
     switch (status) {
       case 'received':
-        return <Badge className="bg-green-100 text-green-700">Reçu</Badge>;
+        return <StatusBadge tone="success">Reçu</StatusBadge>;
       case 'pending':
-        return <Badge className="bg-yellow-100 text-yellow-700">En attente</Badge>;
+        return <StatusBadge tone="warning">En attente</StatusBadge>;
       case 'cancelled':
-        return <Badge variant="destructive">Annulé</Badge>;
+        return <StatusBadge tone="danger">Annulé</StatusBadge>;
     }
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-6 lg:p-8">
       <PageHeader
         eyebrow="Réception"
-        title="Gestion des Approvisionnements"
-        subtitle="Suivez vos commandes fournisseurs"
+        title="Approvisionnements"
+        subtitle="Suivez vos commandes fournisseurs et les entrées de stock."
+        actions={
+          isAdmin ? (
+            <Button variant="brand" onClick={handleOpenDialog}>
+              <Plus className="size-4" />
+              Nouvel approvisionnement
+            </Button>
+          ) : undefined
+        }
       />
 
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <KpiCard
+          label="En attente"
+          value={supplies.filter((s) => s.status === 'pending').length}
+          icon={Package}
+        />
+        <KpiCard
+          label="Reçus"
+          value={supplies.filter((s) => s.status === 'received').length}
+          icon={Check}
+        />
+        <KpiCard
+          label="Coût total reçu"
+          value={`${supplies
+            .filter((s) => s.status === 'received')
+            .reduce((sum, s) => sum + s.totalCost, 0)
+            .toFixed(2)} $`}
+          icon={Package}
+        />
+      </div>
+
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle>Liste des Approvisionnements</CardTitle>
-            {isAdmin && (
-              <Button
-                variant="brand"
-                className="w-full sm:w-auto"
-                onClick={handleOpenDialog}
+        <CardHeader className="gap-4">
+          <CardTitle className="text-base font-semibold">Liste des approvisionnements</CardTitle>
+          <DataTableToolbar
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            searchPlaceholder="Rechercher un produit ou un fournisseur…"
+            count={filteredSupplies.length}
+            countLabel="approvisionnement"
+            filters={
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | Supply['status'])}
+                className="h-10 rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                aria-label="Filtrer par statut"
               >
-                <Plus className="w-4 h-4 mr-2" />
-                Nouvel Approvisionnement
-              </Button>
-            )}
-          </div>
-          <div className="relative mt-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              placeholder="Rechercher par produit ou fournisseur..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
+                <option value="all">Tous les statuts</option>
+                <option value="pending">En attente</option>
+                <option value="received">Reçu</option>
+                <option value="cancelled">Annulé</option>
+              </select>
+            }
+          />
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Produit</TableHead>
-                  <TableHead>Fournisseur</TableHead>
-                  <TableHead>Quantité</TableHead>
-                  <TableHead>Coût Unitaire</TableHead>
-                  <TableHead>Coût Total</TableHead>
-                  <TableHead>Statut</TableHead>
-                  {isAdmin && <TableHead className="text-right">Actions</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredSupplies.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center text-gray-500">
-                      Aucun approvisionnement trouvé
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredSupplies
-                    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                    .map((supply) => {
-                      const product = products.find((p) => p.id === supply.productId);
-                      const supplier = suppliers.find((s) => s.id === supply.supplierId);
+          {filteredSupplies.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+              Aucun approvisionnement trouvé.
+            </div>
+          ) : (
+            <>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Produit</TableHead>
+                      <TableHead>Fournisseur</TableHead>
+                      <TableHead>Quantité</TableHead>
+                      <TableHead>Coût unitaire</TableHead>
+                      <TableHead>Coût total</TableHead>
+                      <TableHead>Statut</TableHead>
+                      {isAdmin && <TableHead className="text-right">Actions</TableHead>}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredSupplies
+                      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                      .map((supply) => {
+                        const product = products.find((p) => p.id === supply.productId);
+                        const supplier = suppliers.find((s) => s.id === supply.supplierId);
 
-                      return (
-                        <TableRow key={supply.id}>
-                          <TableCell>
-                            {new Date(supply.date).toLocaleDateString('fr-FR')}
-                          </TableCell>
-                          <TableCell>
-                            <div>
-                              <p className="font-medium">{product?.name}</p>
-                              <p className="text-sm text-gray-500">{product?.sku}</p>
-                            </div>
-                          </TableCell>
-                          <TableCell>{supplier?.name}</TableCell>
-                          <TableCell>{supply.quantity}</TableCell>
-                          <TableCell>{supply.cost.toFixed(2)} $</TableCell>
-                          <TableCell className="font-semibold">
-                            {supply.totalCost.toFixed(2)} $
-                          </TableCell>
-                          <TableCell>{getStatusBadge(supply.status)}</TableCell>
-                          {isAdmin && (
-                            <TableCell className="text-right">
-                              <div className="flex justify-end gap-2">
-                                {supply.status === 'pending' && (
-                                  <>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => handleStatusChange(supply.id, 'received')}
-                                      title="Marquer comme reçu"
-                                    >
-                                      <Check className="w-4 h-4 text-green-600" />
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => handleStatusChange(supply.id, 'cancelled')}
-                                      title="Annuler"
-                                    >
-                                      <X className="w-4 h-4 text-red-600" />
-                                    </Button>
-                                  </>
-                                )}
+                        return (
+                          <TableRow key={supply.id}>
+                            <TableCell className="text-sm text-muted-foreground">
+                              {new Date(supply.date).toLocaleDateString('fr-FR')}
+                            </TableCell>
+                            <TableCell>
+                              <div>
+                                <p className="font-medium text-foreground">{product?.name}</p>
+                                <p className="text-xs text-muted-foreground">{product?.sku}</p>
                               </div>
                             </TableCell>
-                          )}
-                        </TableRow>
-                      );
-                    })
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                            <TableCell>{supplier?.name}</TableCell>
+                            <TableCell>{supply.quantity}</TableCell>
+                            <TableCell>{supply.cost.toFixed(2)} $</TableCell>
+                            <TableCell className="font-semibold">
+                              {supply.totalCost.toFixed(2)} $
+                            </TableCell>
+                            <TableCell>{getStatusBadge(supply.status)}</TableCell>
+                            {isAdmin && (
+                              <TableCell className="text-right">
+                                <div className="flex justify-end gap-1">
+                                  {supply.status === 'pending' && (
+                                    <>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() => handleStatusChange(supply.id, 'received')}
+                                        aria-label="Marquer comme reçu"
+                                      >
+                                        <Check className="size-4 text-success" />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() => handleStatusChange(supply.id, 'cancelled')}
+                                        aria-label="Annuler l’approvisionnement"
+                                      >
+                                        <X className="size-4 text-danger" />
+                                      </Button>
+                                    </>
+                                  )}
+                                </div>
+                              </TableCell>
+                            )}
+                          </TableRow>
+                        );
+                      })}
+                  </TableBody>
+                </Table>
+              </div>
 
-          {/* Summary */}
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-yellow-100 text-yellow-600 flex items-center justify-center">
-                    <Package className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">En attente</p>
-                    <p className="text-xl font-bold">
-                      {supplies.filter((s) => s.status === 'pending').length}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-green-100 text-green-600 flex items-center justify-center">
-                    <Check className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Reçus</p>
-                    <p className="text-xl font-bold">
-                      {supplies.filter((s) => s.status === 'received').length}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
-                    <Package className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Coût total</p>
-                    <p className="text-xl font-bold">
-                      {supplies
-                        .filter((s) => s.status === 'received')
-                        .reduce((sum, s) => sum + s.totalCost, 0)
-                        .toFixed(2)}{' '}
-                      $
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+              <div className="space-y-3 md:hidden">
+                {filteredSupplies
+                  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                  .map((supply) => {
+                    const product = products.find((p) => p.id === supply.productId);
+                    const supplier = suppliers.find((s) => s.id === supply.supplierId);
+                    return (
+                      <div key={supply.id} className="rounded-xl border border-border bg-card p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-foreground">{product?.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {product?.sku} · {supplier?.name}
+                            </p>
+                          </div>
+                          {getStatusBadge(supply.status)}
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-sm">
+                          <div>
+                            <p className="text-xs text-muted-foreground">Quantité</p>
+                            <p>{supply.quantity}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-muted-foreground">Coût total</p>
+                            <p className="font-semibold">{supply.totalCost.toFixed(2)} $</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-muted-foreground">Date</p>
+                            <p>{new Date(supply.date).toLocaleDateString('fr-FR')}</p>
+                          </div>
+                        </div>
+                        {isAdmin && supply.status === 'pending' && (
+                          <div className="mt-3 flex justify-end gap-2 border-t border-border pt-3">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleStatusChange(supply.id, 'received')}
+                            >
+                              <Check className="size-4" />
+                              Reçu
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleStatusChange(supply.id, 'cancelled')}
+                            >
+                              <X className="size-4" />
+                              Annuler
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
